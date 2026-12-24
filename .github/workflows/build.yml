@@ -41,7 +41,16 @@ jobs:
             libwayland-dev
             libibus-1.0-dev
             libraw-dev
+            ccache
       
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: linux-${{ matrix.configuration }}-ccache-${{ github.sha }}
+          restore-keys: |
+            linux-${{ matrix.configuration }}-ccache-
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v3
         with:
@@ -56,10 +65,19 @@ jobs:
           vcpkgDirectory: ${{ github.workspace }}/vcpkg
 
       - name: Generate Ninja build files
-        run: cmake -S . -G Ninja -B build -DCI=ON -DCMAKE_BUILD_TYPE=${{ matrix.configuration == 'Release' && 'MinSizeRel' || matrix.configuration }} -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOpenGL_GL_PREFERENCE=GLVND -DCMAKE_TOOLCHAIN_FILE=./vcpkg/scripts/buildsystems/vcpkg.cmake
-      
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: cmake -S . -G Ninja -B build -DCI=ON -DCMAKE_BUILD_TYPE=${{ matrix.configuration == 'Release' && 'MinSizeRel' || matrix.configuration }} -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DOpenGL_GL_PREFERENCE=GLVND -DCMAKE_TOOLCHAIN_FILE=./vcpkg/scripts/buildsystems/vcpkg.cmake -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
       - name: Run Ninja build
-        run: ninja -C build
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: ninja -C build -j16
+
+      - name: Show compiler cache statistics
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: ccache --show-stats
       
       # ouch - unless and until we start using CMake's install command, these next few steps are a necessary evil
       - name: Organize binaries
@@ -72,7 +90,12 @@ jobs:
         run: cp -R build/plugins packaged && cp Content/linux_plugins.cfg packaged/plugins.cfg
       
       - name: Add OGRE shaders
-        run: cp -R build/shaders packaged && mv packaged/shaders/GLSL/* packaged/shaders && rm -rf packaged/shaders/GLSL
+        run: |
+          cp -R build/shaders packaged
+          if [ -d packaged/shaders/GLSL ]; then
+            cp -R packaged/shaders/GLSL/. packaged/shaders/
+            rm -rf packaged/shaders/GLSL
+          fi
 
       - name: Set output variables
         id: vars
@@ -119,14 +142,31 @@ jobs:
             mingw-w64-${{ matrix.env }}-qt6
             mingw-w64-${{ matrix.env }}-boost
             mingw-w64-${{ matrix.env }}-pugixml
+            mingw-w64-${{ matrix.env }}-ccache
             
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: windows-${{ matrix.configuration }}-ccache-${{ github.sha }}
+          restore-keys: |
+            windows-${{ matrix.configuration }}-ccache-
+
       - name: Generate Ninja build files
         env:
           CXXFLAGS: -include stdlib.h -include math.h
-        run: cmake -S . -G Ninja -B build -DCI=ON -DCMAKE_BUILD_TYPE=${{ matrix.configuration == 'Release' && 'MinSizeRel' || matrix.configuration }} -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-      
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: cmake -S . -G Ninja -B build -DCI=ON -DCMAKE_BUILD_TYPE=${{ matrix.configuration == 'Release' && 'MinSizeRel' || matrix.configuration }} -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
       - name: Run Ninja build
-        run: ninja -C build
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: ninja -C build -j16
+
+      - name: Show compiler cache statistics
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: ccache --show-stats
       
       # ouch - unless and until we start using CMake's install command, these next few steps are a necessary evil
       - name: Organize binaries
@@ -142,7 +182,14 @@ jobs:
         run: cp Content/win32_plugins.cfg packaged/plugins.cfg && mkdir packaged/plugins/ && cat packaged/plugins.cfg | grep "Plugin=" | sed -e "s/Plugin=//" | xargs -I '{}' cp -v '/${{ matrix.sys }}/bin/{}.dll' packaged/plugins
       
       - name: Add OGRE shaders
-        run: mkdir packaged/shaders && cp -R /${{ matrix.sys }}/share/OGRE/Media/Main/* packaged/shaders && cp -R /${{ matrix.sys }}/share/OGRE/Media/RTShaderLib/* packaged/shaders && mv packaged/shaders/GLSL/* packaged/shaders && rm -rf packaged/shaders/GLSL
+        run: |
+          mkdir -p packaged/shaders
+          cp -R /${{ matrix.sys }}/share/OGRE/Media/Main/. packaged/shaders/
+          cp -R /${{ matrix.sys }}/share/OGRE/Media/RTShaderLib/. packaged/shaders/
+          if [ -d packaged/shaders/GLSL ]; then
+            cp -R packaged/shaders/GLSL/. packaged/shaders/
+            rm -rf packaged/shaders/GLSL
+          fi
     
       - name: Add additional runtime dependencies
         run: ldd packaged/*.exe | grep "=> /${{ matrix.sys }}/" | awk '{print $3}' | xargs -I '{}' cp -v '{}' packaged
