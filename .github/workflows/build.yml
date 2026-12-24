@@ -121,6 +121,8 @@ jobs:
             mingw-w64-${{ matrix.env }}-pugixml
             
       - name: Generate Ninja build files
+        env:
+          CXXFLAGS: -include stdlib.h -include math.h
         run: cmake -S . -G Ninja -B build -DCI=ON -DCMAKE_BUILD_TYPE=${{ matrix.configuration == 'Release' && 'MinSizeRel' || matrix.configuration }} -DCMAKE_POLICY_VERSION_MINIMUM=3.5
       
       - name: Run Ninja build
