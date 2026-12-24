@@ -5,7 +5,10 @@ option(FORCE_ENABLE_VSYNC ON)
 
 if(COMPILE_PLAYER OR COMPILE_STUDIO OR COMPILE_UTEST)
     find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets OpenGLWidgets)
-    set(QT6_LIBRARIES_INCL Qt6::Core Qt6::Gui Qt6::Widgets Qt6::OpenGLWidgets Qt6::GuiPrivate)
+    set(QT6_LIBRARIES_INCL Qt6::Core Qt6::Gui Qt6::Widgets Qt6::OpenGLWidgets)
+    if(UNIX)
+        list(APPEND QT6_LIBRARIES_INCL Qt6::GuiPrivate)
+    endif()
     
     add_subdirectory(Common)
     
