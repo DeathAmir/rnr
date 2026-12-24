@@ -138,6 +138,7 @@ jobs:
             mingw-w64-${{ matrix.env }}-cmake
             mingw-w64-${{ matrix.env }}-ninja
             mingw-w64-${{ matrix.env }}-ogre3d
+            mingw-w64-${{ matrix.env }}-SDL3
             mingw-w64-${{ matrix.env }}-bullet
             mingw-w64-${{ matrix.env }}-qt6
             mingw-w64-${{ matrix.env }}-boost
@@ -192,7 +193,9 @@ jobs:
           fi
     
       - name: Add additional runtime dependencies
-        run: ldd packaged/*.exe | grep "=> /${{ matrix.sys }}/" | awk '{print $3}' | xargs -I '{}' cp -v '{}' packaged
+        run: |
+          ldd packaged/*.exe | grep "=> /${{ matrix.sys }}/" | awk '{print $3}' | xargs -I '{}' cp -v '{}' packaged
+          cp -v /${{ matrix.sys }}/bin/SDL3.dll packaged/SDL3.dll
       
       - name: Set output variables
         id: vars
